@@ -89,3 +89,6 @@ kmod-tun
 kmod-wireguard
 kmod-sched-cake
 kmod-tcp-bbr
+
+# --- kernel modules requested explicitly ---
+kmod-ifb
