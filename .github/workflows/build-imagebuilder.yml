@@ -66,13 +66,20 @@ jobs:
             qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
             uglifyjs unzip wget xmlto xxd zlib1g-dev zstd
 
-      - name: Add luci-app-easytier + easytier from upstream
+      - name: Add luci-app-easytier + easytier 2.6.4 from upstream
         run: |
-          git clone --depth=1 https://github.com/EasyTier/luci-app-easytier.git /tmp/et
+          set -euo pipefail
+          git clone --depth=1 --branch v2.6.4 https://github.com/EasyTier/luci-app-easytier.git /tmp/et
+          grep -q '^EASYTIER_VERSION=2\.6\.4$' /tmp/et/version.mk
           mkdir -p package/luci-app-easytier package/easytier
           cp -rf /tmp/et/luci-app-easytier/* package/luci-app-easytier/
           cp -rf /tmp/et/easytier/* package/easytier/
+          # Makefiles load ../version.mk relative to package/easytier and
+          # package/luci-app-easytier; keep the upstream version.mk there so the
+          # package and binary really are 2.6.4 instead of the Makefile fallback.
+          cp -f /tmp/et/version.mk package/version.mk
           echo "=== added ==="
+          cat package/version.mk
           ls package/luci-app-easytier package/easytier
 
       - name: Add iptv-fix package (from pzzfl/BrightSpeed-XG2010G)
@@ -279,6 +286,11 @@ jobs:
           grep -q '^CONFIG_IB_STANDALONE=y' .config || { echo "ERROR: CONFIG_IB_STANDALONE is not enabled"; exit 1; }
           count=$(grep -c '^CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_.*=y' .config || true)
           [ "$count" -eq 3 ] || { echo "ERROR: expected 3 device profiles, got $count"; exit 1; }
+          for p in honk luci-app-honk v2ray-geoip v2ray-geosite easytier luci-app-easytier; do
+            grep -qE "^CONFIG_PACKAGE_${p}=y" .config \
+              || { echo "ERROR: $p is not enabled in .config"; exit 1; }
+            echo "OK   $p"
+          done
 
       - name: Download sources
         run: make download -j"$(nproc)"
@@ -333,6 +345,9 @@ jobs:
             "" \
             "Afterwards no toolchain compile is needed: image builds take ~5-10 minutes." \
             "The package list used by the fast workflow lives in configs/imagebuilder-packages.txt." \
+            "" \
+            "Included packages: honk/luci-app-honk (kenzok8/openwrt-honk), EasyTier 2.6.4," \
+            "rtp2httpd/luci-app-rtp2httpd, iptv-fix (pzzfl/BrightSpeed-XG2010G)." \
             "" \
             "IPTV fix included (pzzfl/BrightSpeed-XG2010G): disables kernel IGMP snooping on" \
             "br-iptv, disables MAC learning on ct-iptv-mc, installs userspace iptv-snoop" \

@@ -51,13 +51,20 @@ jobs:
             qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
             uglifyjs unzip wget xmlto xxd zlib1g-dev zstd
 
-      - name: Add luci-app-easytier + easytier from upstream
+      - name: Add luci-app-easytier + easytier 2.6.4 from upstream
         run: |
-          git clone --depth=1 https://github.com/EasyTier/luci-app-easytier.git /tmp/et
+          set -euo pipefail
+          git clone --depth=1 --branch v2.6.4 https://github.com/EasyTier/luci-app-easytier.git /tmp/et
+          grep -q '^EASYTIER_VERSION=2\.6\.4$' /tmp/et/version.mk
           mkdir -p package/luci-app-easytier package/easytier
           cp -rf /tmp/et/luci-app-easytier/* package/luci-app-easytier/
           cp -rf /tmp/et/easytier/* package/easytier/
+          # Makefiles load ../version.mk relative to package/easytier and
+          # package/luci-app-easytier; keep the upstream version.mk there so the
+          # package and binary really are 2.6.4 instead of the Makefile fallback.
+          cp -f /tmp/et/version.mk package/version.mk
           echo "=== added ==="
+          cat package/version.mk
           ls package/luci-app-easytier package/easytier
 
       - name: Add iptv-fix package (from pzzfl/BrightSpeed-XG2010G)
@@ -229,9 +236,8 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-      # honk-core is written in Rust + eBPF and is built by the honk package.
-      # Its helper script resolves the pinned zig / bpf-linker versions from
-      # the feed's Makefile, so install them before the real build starts.
+      # honk from kenzok8/openwrt-honk ships prebuilt core/Doona archives via
+      # GitHub Releases, so no Rust/Zig/bpf-linker toolchain is needed here.
       
       - name: Configure (only three devices)
         run: |
@@ -268,7 +274,7 @@ jobs:
           grep -q '^CONFIG_KERNEL_DEBUG_INFO_BTF=y' .config \
             || { echo "ERROR: CONFIG_KERNEL_DEBUG_INFO_BTF is not enabled, honk will not work"; exit 1; }
           echo "=== Requested packages (post-defconfig) ==="
-          for p in curl unzip luci-app-ttyd luci-i18n-ttyd-zh-cn luci-app-filemanager luci-i18n-filemanager-zh-cn rtp2httpd luci-app-rtp2httpd luci-i18n-rtp2httpd-zh-cn luci-app-frpc luci-i18n-frpc-zh-cn easytier luci-app-easytier luci-i18n-easytier-zh-cn iptv-fix; do
+          for p in curl unzip luci-app-ttyd luci-i18n-ttyd-zh-cn luci-app-filemanager luci-i18n-filemanager-zh-cn rtp2httpd luci-app-rtp2httpd luci-i18n-rtp2httpd-zh-cn honk luci-app-honk luci-app-frpc luci-i18n-frpc-zh-cn easytier luci-app-easytier luci-i18n-easytier-zh-cn iptv-fix; do
             if grep -qE "^CONFIG_PACKAGE_${p}=y" .config; then echo "OK   $p"; else echo "MISS $p"; fi
           done
           echo "=== luci-app-wol must be gone ==="
@@ -276,6 +282,12 @@ jobs:
              || grep -qE '^CONFIG_PACKAGE_luci-i18n-wol-zh-cn=y' .config; then
             echo "ERROR: wol is still enabled"; exit 1
           fi
+          echo "=== honk / Geo data / EasyTier must be enabled ==="
+          for p in honk luci-app-honk v2ray-geoip v2ray-geosite easytier luci-app-easytier; do
+            grep -qE "^CONFIG_PACKAGE_${p}=y" .config \
+              || { echo "ERROR: $p is not enabled in .config"; exit 1; }
+            echo "OK   $p"
+          done
 
       - name: Download sources
         run: make download -j"$(nproc)"
@@ -319,8 +331,7 @@ jobs:
         run: |
           NOTES=$(printf '%s\n' \
             "Only fiberhome_hg5585f-ct, znxt_zn504xg-d, znxt_zn515xg-d (AN7581)." \
-            "Packages: +rtp2httpd/luci-app-rtp2httpd, -luci-app-wol, \
-            "+iptv-fix (IPTV multicast fix from pzzfl/BrightSpeed-XG2010G)." \
+            "Packages: +rtp2httpd/luci-app-rtp2httpd, +honk/luci-app-honk (kenzok8/openwrt-honk), +easytier/luci-app-easytier 2.6.4, -luci-app-wol, +iptv-fix (IPTV multicast fix from pzzfl/BrightSpeed-XG2010G)." \
             "Package source: https://mirror.nju.edu.cn/immortalwrt/snapshots")
           gh release create "$RELEASE_TAG" \
             ponwrt-3devices.tar.zst sha256sums \

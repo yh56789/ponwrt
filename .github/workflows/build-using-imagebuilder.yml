@@ -110,10 +110,13 @@ jobs:
             echo "OK   $p -> $found"
           done
           # Packages that must be present / absent in the generated manifests.
-          for p in rtp2httpd luci-app-rtp2httpd iptv-fix; do
+          for p in rtp2httpd luci-app-rtp2httpd honk luci-app-honk easytier luci-app-easytier iptv-fix; do
             grep -hqE "^${p} " *.manifest || { echo "ERROR: $p missing from image"; exit 1; }
             echo "OK   $p"
           done
+          grep -hE '^easytier ' *.manifest | grep -q '2\.6\.4' \
+            || { echo "ERROR: easytier is not the pinned 2.6.4 version"; exit 1; }
+          echo "OK   easytier 2.6.4"
           if grep -hqE '^luci-app-wol ' *.manifest; then
             echo "ERROR: luci-app-wol must not be installed"; exit 1
           fi
@@ -151,8 +154,7 @@ jobs:
           NOTES=$(printf '%s\n' \
             "Built from ImageBuilder release '${IB_TAG}'." \
             "Only fiberhome_hg5585f-ct, znxt_zn504xg-d, znxt_zn515xg-d (AN7581)." \
-            "Packages: +rtp2httpd/luci-app-rtp2httpd, -luci-app-wol," \
-            "+iptv-fix (IPTV multicast fix from pzzfl/BrightSpeed-XG2010G)." \
+            "Packages: +rtp2httpd/luci-app-rtp2httpd, +honk/luci-app-honk (kenzok8/openwrt-honk), +easytier/luci-app-easytier 2.6.4, -luci-app-wol, +iptv-fix (IPTV multicast fix from pzzfl/BrightSpeed-XG2010G)." \
             "Package source: https://mirror.nju.edu.cn/immortalwrt/snapshots")
           gh release create "$RELEASE_TAG" \
             ponwrt-3devices-imagebuilder.tar.zst sha256sums \
