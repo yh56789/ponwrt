@@ -235,6 +235,26 @@ jobs:
         run: |
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+          # immortalwrt/packages removed feeds/packages/lang/rust (rust/host), but
+          # pbs05/openwrt-pon-userspace still includes its rust-package.mk and
+          # depends on rust/host. Switch airoha-pond/airoha-ponctl to the build
+          # system's Rust helpers (tools/rust + libstd-rust) and let cargo fetch
+          # their locked crates from crates.io (the feed has no vendor tarball).
+          for mk in feeds/pon_userspace/airoha-pon-daemons/Makefile feeds/pon_userspace/airoha-ponctl/Makefile; do
+            sed -i \
+              -e '/^PKG_BUILD_DEPENDS:=rust\/host$/d' \
+              -e 's|include \$(TOPDIR)/feeds/packages/lang/rust/rust-package.mk|include \$(INCLUDE_DIR)/rust-package.mk|' \
+              -e 's|^\([[:space:]]*DEPENDS:=\)\$(RUST_ARCH_DEPENDS)|\1$(RUST_PKG_DEPENDS)|' \
+              -e '/^include \$(INCLUDE_DIR)\/rust-package.mk$/a PKG_SKIP_DOWNLOAD:=1' \
+              "$mk"
+            grep -q '^include \$(INCLUDE_DIR)/rust-package.mk$' "$mk" \
+              || { echo "ERROR: failed to patch Rust include in $mk"; exit 1; }
+            grep -q '^PKG_SKIP_DOWNLOAD:=1$' "$mk" \
+              || { echo "ERROR: failed to allow cargo fetch in $mk"; exit 1; }
+            grep -q 'RUST_PKG_DEPENDS' "$mk" \
+              || { echo "ERROR: failed to patch DEPENDS in $mk"; exit 1; }
+            echo "OK   patched pon_userspace Rust package: $mk"
+          done
 
       # honk from kenzok8/openwrt-honk ships prebuilt core/Doona archives via
       # GitHub Releases, so no Rust/Zig/bpf-linker toolchain is needed here.
@@ -273,6 +293,8 @@ jobs:
           echo "=== honk needs kernel BTF ==="
           grep -q '^CONFIG_KERNEL_DEBUG_INFO_BTF=y' .config \
             || { echo "ERROR: CONFIG_KERNEL_DEBUG_INFO_BTF is not enabled, honk will not work"; exit 1; }
+          grep -q '^CONFIG_USE_RUST_TOOLCHAIN=y' .config \
+            || { echo "ERROR: Rust toolchain (USE_RUST_TOOLCHAIN) is not enabled"; exit 1; }
           echo "=== Requested packages (post-defconfig) ==="
           for p in curl unzip luci-app-ttyd luci-i18n-ttyd-zh-cn luci-app-filemanager luci-i18n-filemanager-zh-cn rtp2httpd luci-app-rtp2httpd luci-i18n-rtp2httpd-zh-cn honk luci-app-honk luci-app-frpc luci-i18n-frpc-zh-cn easytier luci-app-easytier luci-i18n-easytier-zh-cn iptv-fix; do
             if grep -qE "^CONFIG_PACKAGE_${p}=y" .config; then echo "OK   $p"; else echo "MISS $p"; fi
